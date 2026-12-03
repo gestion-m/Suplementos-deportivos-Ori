@@ -798,6 +798,11 @@ body:not(.view-home) #homeShowcase,body:not(.view-home) .info-trio{display:none;
   <div class="admin-row"><label>CP zona cercana (envío gratis)</label><input id="setCpCercanos" placeholder="1665, 1663, 1615, 1613, 1614, 1667"></div>
   <div class="admin-row"><label>Desc. transferencia % (solo se muestra)</label><input id="setDescTr" type="number" min="0" max="50" placeholder="5" style="max-width:80px;"></div>
   <div class="admin-row"><label>Envío José C. Paz / Zona Norte $</label><input id="setEnvLocal" type="number" placeholder="3900" style="max-width:90px;"></div>
+  <div style="font-weight:700;font-size:.78rem;margin:10px 0 4px;">✏️ Textos del inicio (Medios de envío, Formas de pago, Entrega segura)</div>
+  <div class="admin-row" style="flex-direction:column;align-items:stretch;"><label>Medios de envío</label><textarea id="setInfoEnvio" rows="5" style="width:100%;"></textarea></div>
+  <div class="admin-row" style="flex-direction:column;align-items:stretch;"><label>Formas de pago</label><textarea id="setInfoPago" rows="3" style="width:100%;"></textarea></div>
+  <div class="admin-row" style="flex-direction:column;align-items:stretch;"><label>Entrega segura</label><textarea id="setInfoEntrega" rows="3" style="width:100%;"></textarea></div>
+  <div style="font-size:0.66rem;color:var(--muted);margin:-4px 0 6px;">Escribí el texto que quieras y tocá afuera para guardar. Si lo dejás vacío, vuelve el texto original.</div>
   <div class="admin-row"><label>Corte envío en el día (HH:MM)</label><input id="setCorteMoto" placeholder="14:30" style="max-width:80px;"></div>
   <div class="admin-row"><label>Zonas de ese envío</label><input id="setEnvLocalZonas" placeholder="José C. Paz / Zona Norte"></div>
   <div class="admin-row"><label>Desc. efectivo / transf. %</label><input id="setDescEf" type="number" min="0" max="50" placeholder="10" style="max-width:80px;"></div>
@@ -928,9 +933,9 @@ body:not(.view-home) #homeShowcase,body:not(.view-home) .info-trio{display:none;
 </div>
 
 <div class="info-trio" id="infoTrio">
-  <div class="it"><div class="ic">📦</div><h3>Medios de envío</h3><p>Envíos a todo el país por Correo Argentino. En zona norte (José C. Paz, San Miguel, Grand Bourg y Malvinas Argentinas) hacemos envío por moto: el envío es en el día por Didi o Uber Moto: los pedidos que confirmás antes de las 14:30 se entregan ese mismo día, y los que llegan después, al día siguiente. Retiro con el vendedor: sin costo.</p></div>
-  <div class="it"><div class="ic">💳</div><h3>Formas de pago</h3><p>Pagá con tarjeta, transferencia o efectivo. Elegís al confirmar tu pedido.</p></div>
-  <div class="it"><div class="ic">🔒</div><h3>Entrega segura</h3><p>Productos originales con empaque sellado. Te avisamos por WhatsApp cuando tu pedido está listo.</p></div>
+  <div class="it"><div class="ic">📦</div><h3>Medios de envío</h3><p id="infoEnvioP">Envíos a todo el país por Correo Argentino. En zona norte (José C. Paz, San Miguel, Grand Bourg y Malvinas Argentinas) hacemos envío por moto: el envío es en el día por Didi o Uber Moto: los pedidos que confirmás antes de las 14:30 se entregan ese mismo día, y los que llegan después, al día siguiente. Retiro con el vendedor: sin costo.</p></div>
+  <div class="it"><div class="ic">💳</div><h3>Formas de pago</h3><p id="infoPagoP">Pagá con tarjeta, transferencia o efectivo. Elegís al confirmar tu pedido.</p></div>
+  <div class="it"><div class="ic">🔒</div><h3>Entrega segura</h3><p id="infoEntregaP">Productos originales con empaque sellado. Te avisamos por WhatsApp cuando tu pedido está listo.</p></div>
 </div>
 
 <div class="contact-box" id="contactBox" style="display:none;">
@@ -1196,7 +1201,20 @@ function motoLlegaHoy(){
 function motoCorteTxt(){ const hm = motoCorteHM(); return hm[0] + ":" + String(hm[1]).padStart(2, "0") + " hs"; }
 function motoLlegaTxt(){ return motoLlegaHoy() ? "🕑 Si confirmás tu pedido antes de las " + motoCorteTxt() + ", te llega HOY." : "🕑 El corte de hoy (" + motoCorteTxt() + ") ya pasó: tu pedido sale mañana en la primera franja."; }
 function envioMotoCosto(extraEf){ return envioMotoGratis(extraEf) ? 0 : envioLocalMonto(); }
+const INFO_DEF = {
+  infoEnvio:"Envíos a todo el país por Correo Argentino. En zona norte (José C. Paz, San Miguel, Grand Bourg y Malvinas Argentinas) enviamos en el día por Didi o Uber Moto: si confirmás tu pedido antes de las 14:30, te llega hoy; si no, al día siguiente. Retiro con el vendedor: sin costo.",
+  infoPago:"Pagá con tarjeta, transferencia o efectivo. Elegís al confirmar tu pedido.",
+  infoEntrega:"Productos originales con empaque sellado. Te avisamos por WhatsApp cuando tu pedido está listo."
+};
+function pintarInfoTextos(){
+  [["infoEnvioP","infoEnvio"],["infoPagoP","infoPago"],["infoEntregaP","infoEntrega"]].forEach(([el,k]) => {
+    const e = document.getElementById(el); if(!e) return;
+    const t = String(state.settings[k] || "").trim();
+    e.textContent = t || INFO_DEF[k];
+  });
+}
 function pintarTextosEnvio(){
+  pintarInfoTextos();
   const min = Number(state.settings.envioGratisDesde) || 0, mo = envioLocalMonto();
   document.querySelectorAll(".envMotoMonto").forEach(e => { e.textContent = mo > 0 ? money(mo) : "GRATIS"; });
   document.querySelectorAll(".envMotoGratis").forEach(e => { e.textContent = (mo > 0 && min > 0) ? " (GRATIS en compras desde " + money(min) + ")" : ""; });
@@ -2037,6 +2055,7 @@ function render(){
   document.getElementById("setEnvLocal").value = state.settings.envioLocal ?? "";
   document.getElementById("setEnvLocalZonas").value = state.settings.envioLocalZonas || "";
   document.getElementById("setCorteMoto").value = state.settings.corteMoto || "14:30";
+  [["setInfoEnvio","infoEnvio"],["setInfoPago","infoPago"],["setInfoEntrega","infoEntrega"]].forEach(([i,k]) => { document.getElementById(i).value = state.settings[k] || INFO_DEF[k]; });
   document.getElementById("setCarteles").value = (state.settings.cartelesInicio === undefined || state.settings.cartelesInicio === null) ? DEFAULT_CARTELES : state.settings.cartelesInicio;
   const heroEl = document.querySelector(".hero");
   const heroIllustration = document.getElementById("heroIllustration");
@@ -4991,9 +5010,9 @@ if(window.location.hash === "#admin"){
   document.getElementById("editToggle").classList.add("unlocked");
 }
 
-["setBrand","setHeroTitle","setHeroTag","setWhatsapp","setInstagram","setAlias","setEnvSuc","setEnvDom","setCorteMoto","setEnvGratis","setEnvGratisProv","setPesoDef","setTablaBA","setTablaCABA","setTablaOtra","setZonas","setDireccion","setCpCercanos","setDescEf","setDescTr","setEnvLocal","setEnvLocalZonas","setCarteles","setCuponCodigo","setCuponPct","setMarkupEf","setMpFee","setCuotasMP","setRoundTo","setPin"].forEach(id => {
+["setBrand","setHeroTitle","setHeroTag","setWhatsapp","setInstagram","setAlias","setEnvSuc","setEnvDom","setInfoEnvio","setInfoPago","setInfoEntrega","setCorteMoto","setEnvGratis","setEnvGratisProv","setPesoDef","setTablaBA","setTablaCABA","setTablaOtra","setZonas","setDireccion","setCpCercanos","setDescEf","setDescTr","setEnvLocal","setEnvLocalZonas","setCarteles","setCuponCodigo","setCuponPct","setMarkupEf","setMpFee","setCuotasMP","setRoundTo","setPin"].forEach(id => {
   document.getElementById(id).addEventListener("change", e => {
-    const map = {setBrand:"brand",setHeroTitle:"heroTitle",setHeroTag:"heroTag",setWhatsapp:"whatsapp",setInstagram:"instagram",setAlias:"aliasTransferencia",setEnvSuc:"envioSucursal",setCorteMoto:"corteMoto",setEnvDom:"envioDomicilio",setEnvGratis:"envioGratisDesde",setEnvGratisProv:"envioGratisProvDesde",setPesoDef:"pesoDefaultG",setTablaBA:"envioTablaBA",setTablaCABA:"envioTablaCABA",setTablaOtra:"envioTablaOtra",setZonas:"zonasGratis",setDireccion:"direccion",setCpCercanos:"cpCercanos",setDescEf:"descEfPct",setDescTr:"descTrPct",setEnvLocal:"envioLocal",setEnvLocalZonas:"envioLocalZonas",setCarteles:"cartelesInicio",setCuponCodigo:"cuponCodigo",setCuponPct:"cuponPct",setMarkupEf:"markupEfectivo",setMpFee:"mpFee",setCuotasMP:"cuotasSinInteres",setRoundTo:"roundTo",setPin:"pin"};
+    const map = {setBrand:"brand",setHeroTitle:"heroTitle",setHeroTag:"heroTag",setWhatsapp:"whatsapp",setInstagram:"instagram",setAlias:"aliasTransferencia",setEnvSuc:"envioSucursal",setInfoEnvio:"infoEnvio",setInfoPago:"infoPago",setInfoEntrega:"infoEntrega",setCorteMoto:"corteMoto",setEnvDom:"envioDomicilio",setEnvGratis:"envioGratisDesde",setEnvGratisProv:"envioGratisProvDesde",setPesoDef:"pesoDefaultG",setTablaBA:"envioTablaBA",setTablaCABA:"envioTablaCABA",setTablaOtra:"envioTablaOtra",setZonas:"zonasGratis",setDireccion:"direccion",setCpCercanos:"cpCercanos",setDescEf:"descEfPct",setDescTr:"descTrPct",setEnvLocal:"envioLocal",setEnvLocalZonas:"envioLocalZonas",setCarteles:"cartelesInicio",setCuponCodigo:"cuponCodigo",setCuponPct:"cuponPct",setMarkupEf:"markupEfectivo",setMpFee:"mpFee",setCuotasMP:"cuotasSinInteres",setRoundTo:"roundTo",setPin:"pin"};
     const key = map[id];
     let val = e.target.value;
     if(key === "cuponPct" || key === "markupEfectivo" || key === "mpFee" || key === "cuotasSinInteres" || key === "roundTo" || key === "envioSucursal" || key === "envioDomicilio" || key === "pesoDefaultG" || key === "envioGratisDesde" || key === "envioGratisProvDesde" || key === "descEfPct" || key === "descTrPct" || key === "envioLocal") val = Number(val)||0;
