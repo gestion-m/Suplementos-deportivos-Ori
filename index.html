@@ -797,6 +797,8 @@ body:not(.view-home) #homeShowcase,body:not(.view-home) .info-trio{display:none;
   <div class="admin-row"><label>Dirección</label><input id="setDireccion" placeholder="Ej: José C. Paz, Buenos Aires"></div>
   <div class="admin-row"><label>CP zona cercana (envío gratis)</label><input id="setCpCercanos" placeholder="1665, 1663, 1615, 1613, 1614, 1667"></div>
   <div class="admin-row"><label>Desc. transferencia % (solo se muestra)</label><input id="setDescTr" type="number" min="0" max="50" placeholder="5" style="max-width:80px;"></div>
+  <div class="admin-row"><label>Envío en el día (Uber/Didi Moto)</label><select id="setMotoActiva"><option value="no">No mostrar</option><option value="si">Mostrar al cliente</option></select></div>
+  <div class="admin-row" style="flex-direction:column;align-items:stretch;"><label>Texto de envío en el carrito (opcional; vacío = se arma solo. Usá {gratis} para el monto de envío gratis)</label><textarea id="setTextoCarrito" rows="3" style="width:100%;"></textarea></div>
   <div class="admin-row"><label>Envío José C. Paz / Zona Norte $</label><input id="setEnvLocal" type="number" placeholder="3900" style="max-width:90px;"></div>
   <div style="font-weight:700;font-size:.78rem;margin:10px 0 4px;">✏️ Textos del inicio (Medios de envío, Formas de pago, Entrega segura)</div>
   <div class="admin-row" style="flex-direction:column;align-items:stretch;"><label>Medios de envío</label><textarea id="setInfoEnvio" rows="5" style="width:100%;"></textarea></div>
@@ -1008,7 +1010,7 @@ body:not(.view-home) #homeShowcase,body:not(.view-home) .info-trio{display:none;
   <div class="cart-totals"><span id="cartTotalEfLbl">Total efectivo/transferencia</span><span id="cartTotalEf">$0</span></div>
   <div class="cart-totals" style="border-top:none;padding-top:0;"><span>Total tarjeta</span><span id="cartTotalTa">$0</span></div>
   <div class="cart-cuotas" id="cartCuotas" style="display:none;"></div>
-  <div style="font-size:0.7rem;color:var(--muted);margin-top:8px;">🏠 Retiro y 🤝 punto de encuentro: <b>sin costo</b>. 🛵 José C. Paz, San Miguel, Grand Bourg y Malvinas Argentinas: <b>envío <span class="envMotoMonto">$3.900</span></b><span class="envMotoGratis"></span>, en el día por Uber o Didi Moto (pedidos confirmados antes de las 14:30 llegan hoy; después, mañana). 📦 Envío por Correo Argentino (solo Buenos Aires por ahora): el costo se suma en el siguiente paso.</div>
+  <div id="cartEntregaBox" style="margin-top:10px;"></div>
   <div id="aliasBox" style="display:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px;">
     <div style="font-size:0.68rem;color:var(--muted);font-weight:700;">¿PAGÁS POR TRANSFERENCIA? Copiá el alias:</div>
     <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
@@ -1187,6 +1189,30 @@ function cashOn(){ const d = Number(state.settings.descEfPct) || 0; return d > 0
 function cashFromCard(ta){ return cashOn() ? roundPrice(ta * (1 - Number(state.settings.descEfPct)/100)) : ta; }
 function trOn(){ const d = Number(state.settings.descTrPct); return isFinite(d) && d > 0 && d < 90; }
 function transFromCard(ta){ return trOn() ? roundPrice(ta * (1 - Number(state.settings.descTrPct)/100)) : ta; }
+function motoOn(){ return state.settings.motoActiva === "si"; }
+let entregaPref = ""; try{ entregaPref = localStorage.getItem("oriEntregaPref") || ""; }catch(e){}
+/* Bloque de entrega dentro del carrito: el cliente elige retiro o Correo Argentino (y moto si la activás en el admin) */
+function pintarEntregaCarrito(){
+  const box = document.getElementById("cartEntregaBox"); if(!box) return;
+  if(!cart.length){ box.innerHTML = ""; return; }
+  const st = state.settings, min = Number(st.envioGratisDesde) || 0, minP = Number(st.envioGratisProvDesde) || 0, sub = subtotalCarritoEf();
+  let sel = entregaPref; if(sel !== "casa" && sel !== "correo" && sel !== "moto") sel = "casa"; if(sel === "moto" && !motoOn()) sel = "casa";
+  const opts = [["casa","🏠 Retiro / 🤝 punto de encuentro"],["correo","📦 Correo Argentino"]]; if(motoOn()) opts.push(["moto","🛵 Envío en el día"]);
+  let nota = "";
+  const custom = String(st.textoCarrito || "").trim();
+  if(custom){ nota = escapeHtml(custom).replace(/\{gratis\}/g, min > 0 ? money(min) : "").replace(/\n/g, "<br>"); }
+  else if(sel === "casa"){ nota = "🏠 Retiro con el vendedor y 🤝 punto de encuentro: <b>sin costo</b>. Coordinamos día y hora por WhatsApp."; }
+  else if(sel === "moto"){ const mc = envioMotoCosto(); nota = "🛵 " + escapeHtml(st.envioLocalZonas || "Zona cercana") + ": " + (mc > 0 ? "<b>envío " + money(mc) + "</b>" + (min > 0 ? " (gratis desde " + money(min) + ")" : "") : "<b>envío GRATIS</b>") + ", en el día por Uber o Didi Moto. " + motoLlegaTxt(); }
+  else {
+    nota = "📦 Envío por Correo Argentino: el costo se calcula en el siguiente paso según tu código postal y el peso del pedido.";
+    if(min > 0) nota += sub >= min ? " <b>🎉 ¡Tu pedido tiene envío gratis!</b>" : " <b>Envío gratis en compras desde " + money(min) + "</b> (te faltan " + money(min - sub) + ").";
+    if(minP > 0 && minP !== min) nota += " Al resto del país, gratis desde " + money(minP) + ".";
+  }
+  box.innerHTML = '<div style="font-weight:800;font-size:.8rem;margin-bottom:6px;">¿Cómo lo recibís?</div><div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+    opts.map(o => '<button type="button" data-entpref="' + o[0] + '" style="flex:1;min-width:120px;border-radius:10px;padding:10px 8px;font-weight:800;font-size:.78rem;cursor:pointer;font-family:inherit;border:1px solid var(--line);' + (o[0] === sel ? 'background:var(--ink);color:var(--paper);' : 'background:var(--card);color:var(--ink);') + '">' + o[1] + '</button>').join("") +
+    '</div><div style="font-size:0.72rem;color:var(--muted);margin-top:8px;">' + nota + '</div>';
+  box.querySelectorAll("[data-entpref]").forEach(b => b.onclick = () => { entregaPref = b.dataset.entpref; try{ localStorage.setItem("oriEntregaPref", entregaPref); }catch(e){} pintarEntregaCarrito(); });
+}
 function envioLocalMonto(){ return Number(state.settings.envioLocal) || 0; }
 /* Envío en el día (Uber/Didi): gratis si el pedido llega al mínimo de envío gratis */
 function envioMotoGratis(extraEf){ const min = Number(state.settings.envioGratisDesde) || 0; return min > 0 && (subtotalCarritoEf() + (extraEf || 0)) >= min; }
@@ -1202,7 +1228,7 @@ function motoCorteTxt(){ const hm = motoCorteHM(); return hm[0] + ":" + String(h
 function motoLlegaTxt(){ return motoLlegaHoy() ? "🕑 Si confirmás tu pedido antes de las " + motoCorteTxt() + ", te llega HOY." : "🕑 El corte de hoy (" + motoCorteTxt() + ") ya pasó: tu pedido sale mañana en la primera franja."; }
 function envioMotoCosto(extraEf){ return envioMotoGratis(extraEf) ? 0 : envioLocalMonto(); }
 const INFO_DEF = {
-  infoEnvio:"Envíos a todo el país por Correo Argentino. En zona norte (José C. Paz, San Miguel, Grand Bourg y Malvinas Argentinas) enviamos en el día por Didi o Uber Moto: si confirmás tu pedido antes de las 14:30, te llega hoy; si no, al día siguiente. Retiro con el vendedor: sin costo.",
+  infoEnvio:"Envíos a todo el país por Correo Argentino. Envío gratis en compras desde $100.000. Retiro con el vendedor: sin costo.",
   infoPago:"Pagá con tarjeta, transferencia o efectivo. Elegís al confirmar tu pedido.",
   infoEntrega:"Productos originales con empaque sellado. Te avisamos por WhatsApp cuando tu pedido está listo."
 };
@@ -2055,6 +2081,8 @@ function render(){
   document.getElementById("setEnvLocal").value = state.settings.envioLocal ?? "";
   document.getElementById("setEnvLocalZonas").value = state.settings.envioLocalZonas || "";
   document.getElementById("setCorteMoto").value = state.settings.corteMoto || "14:30";
+  document.getElementById("setMotoActiva").value = state.settings.motoActiva === "si" ? "si" : "no";
+  document.getElementById("setTextoCarrito").value = state.settings.textoCarrito || "";
   [["setInfoEnvio","infoEnvio"],["setInfoPago","infoPago"],["setInfoEntrega","infoEntrega"]].forEach(([i,k]) => { document.getElementById(i).value = state.settings[k] || INFO_DEF[k]; });
   document.getElementById("setCarteles").value = (state.settings.cartelesInicio === undefined || state.settings.cartelesInicio === null) ? DEFAULT_CARTELES : state.settings.cartelesInicio;
   const heroEl = document.querySelector(".hero");
@@ -2809,15 +2837,15 @@ function renderDetail(type, id){
         const st = state.settings, near = String(st.cpCercanos || "").split(",").map(x => x.trim()).filter(Boolean).includes(cp);
         const rows = [];
         const motoGratis = envioMotoCosto(precioEf) === 0;
-        if(near){ rows.push(["🛵 Envío en el día por Uber o Didi Moto", motoGratis ? "GRATIS" : money(envioLocalMonto())]); rows.push(["🤝 Retiro con el vendedor / punto de encuentro", "GRATIS"]); }
+        if(near){ if(motoOn()) rows.push(["🛵 Envío en el día por Uber o Didi Moto", motoGratis ? "GRATIS" : money(envioLocalMonto())]); rows.push(["🤝 Retiro con el vendedor / punto de encuentro", "GRATIS"]); }
         const gratisGBA = envioGratisAplica(cp, precioEf), minG = Number(st.envioGratisDesde) || 0;
         const zC = provDeCP(cp), pesoP = pesoProductoG(p), eS = envioCorreoMonto(zC, "sucursal", pesoP), eD = envioCorreoMonto(zC, "domicilio", pesoP);
         if(eS > 0) rows.push(["📦 Correo Argentino a sucursal", gratisGBA ? "GRATIS" : money(eS)]);
         if(eD > 0) rows.push(["📦 Correo Argentino a domicilio", gratisGBA ? "GRATIS" : money(eD)]);
-        const notaMoto = (near && !motoGratis && minG > 0) ? "El envío en el día es gratis en compras desde " + money(minG) + ". " : "";
+        const notaMoto = (motoOn() && near && !motoGratis && minG > 0) ? "El envío en el día es gratis en compras desde " + money(minG) + ". " : "";
         const minZ = envioGratisMinPara(cp), zonaTxt = esGBA(cp) ? "a Gran Buenos Aires" : "a tu zona";
         const notaGBA = minZ > 0 ? (gratisGBA ? "🎉 Envío gratis " + zonaTxt + " por superar " + money(minZ) + ". " : "Envío gratis " + zonaTxt + " en compras desde " + money(minZ) + ". ") : "";
-        cpRes.innerHTML = rows.map(r => `<div class="cp-opt"><span>${r[0]}</span><b class="${r[1] === "GRATIS" ? "free" : ""}">${r[1]}</b></div>`).join("") + `<div class="cp-note">${notaMoto}${notaGBA}${near ? motoLlegaTxt() + " Coordinamos horario por WhatsApp. " : ""}El costo del Correo es estimado y se confirma al hacer el pedido.</div>`;
+        cpRes.innerHTML = rows.map(r => `<div class="cp-opt"><span>${r[0]}</span><b class="${r[1] === "GRATIS" ? "free" : ""}">${r[1]}</b></div>`).join("") + `<div class="cp-note">${notaMoto}${notaGBA}${(near && motoOn()) ? motoLlegaTxt() + " Coordinamos horario por WhatsApp. " : ""}El costo del Correo es estimado y se confirma al hacer el pedido.</div>`;
       };
       document.getElementById("cpBtn").onclick = calcCP;
       cpIn.addEventListener("keydown", e => { if(e.key === "Enter") calcCP(); });
@@ -2980,6 +3008,7 @@ function renderCart(){
     else { cartCoupon = null; renderCart(); showToast("Código inválido"); }
   };
   renderCartPts(totalEf);
+  pintarEntregaCarrito();
   document.getElementById("cartTotalEf").textContent = money(totalEf);
   document.getElementById("cartTotalTa").textContent = money(totalTa);
   { const cc = document.getElementById("cartCuotas"), n = cuotasMP(); cc.style.display = (n && totalTa > 0) ? "block" : "none"; cc.textContent = n ? `o ${n} cuotas sin interés de ${money(totalTa/n)} con Mercado Pago` : ""; }
@@ -3163,7 +3192,7 @@ function pedirDatosCliente(){
       '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">' +
         '<button type="button" data-ent="casa" style="' + optBase + '">🏠 Retiro en casa del vendedor · GRATIS</button>' +
         '<button type="button" data-ent="punto" style="' + optBase + '">🤝 Punto de encuentro · GRATIS</button>' +
-        '<button type="button" data-ent="moto" style="' + optBase + '">🛵 ' + escapeHtml(state.settings.envioLocalZonas || "José C. Paz / Zona Norte") + (envioMotoCosto() > 0 ? " · envío " + money(envioMotoCosto()) + (Number(state.settings.envioGratisDesde) > 0 ? " (gratis desde " + money(Number(state.settings.envioGratisDesde)) + ")" : "") : " · envío GRATIS") + '</button>' +
+        (motoOn() ? '<button type="button" data-ent="moto" style="' + optBase + '">🛵 ' + escapeHtml(state.settings.envioLocalZonas || "José C. Paz / Zona Norte") + (envioMotoCosto() > 0 ? " · envío " + money(envioMotoCosto()) + (Number(state.settings.envioGratisDesde) > 0 ? " (gratis desde " + money(Number(state.settings.envioGratisDesde)) + ")" : "") : " · envío GRATIS") + '</button>' : '') +
         '<button type="button" data-ent="correo" style="' + optBase + '">📦 Envío por Correo Argentino</button></div>' +
       '<div id="cliBoxMoto" style="display:none;"><select id="cliZonaMoto" style="' + inp + '">' + (state.settings.zonasGratis || "").split(",").map(z => z.trim()).filter(Boolean).map(z => '<option value="' + escapeHtml(z) + '">' + escapeHtml(z) + '</option>').join("") + '</select><input id="cliDirMoto" placeholder="Dirección y zona (calle, número, localidad)" autocomplete="street-address" style="' + inp + '"><div style="font-size:.72rem;opacity:.8;margin:-4px 0 10px;"><b>' + motoLlegaTxt() + '</b><br>' + (envioMotoCosto() > 0 ? '🛵 Envío ' + money(envioMotoCosto()) + ' (se suma a tu total). ' + (Number(state.settings.envioGratisDesde) > 0 ? 'Es gratis en compras desde ' + money(Number(state.settings.envioGratisDesde)) + (subtotalCarritoEf() < Number(state.settings.envioGratisDesde) ? ' (te faltan ' + money(Number(state.settings.envioGratisDesde) - subtotalCarritoEf()) + ')' : '') + '. ' : '') : '🎉 ¡Envío gratis! ') + 'Se hace en el día por Uber o Didi Moto. Coordinamos el horario por WhatsApp.</div></div>' +
       '<div id="cliNotaCasa" style="font-size:.72rem;opacity:.8;margin:-2px 0 10px;">Coordinamos día y hora por WhatsApp.</div>' +
@@ -3171,7 +3200,7 @@ function pedirDatosCliente(){
         '<select id="cliZona" style="' + inp + '">' + (state.settings.zonasGratis || "").split(",").map(z => z.trim()).filter(Boolean).map(z => '<option value="' + escapeHtml(z) + '">' + escapeHtml(z) + '</option>').join("") + '</select>' +
         '<div style="font-size:.72rem;opacity:.8;margin:-4px 0 10px;">Elegí la zona y coordinamos el lugar, día y hora por WhatsApp.</div></div>' +
       '<div id="cliBoxCorreo" style="display:none;">' +
-        '<div style="font-size:.72rem;opacity:.85;margin-bottom:8px;">¿Sos de ' + escapeHtml(state.settings.envioLocalZonas || state.settings.zonasGratis || "zona cercana") + '? Elegí la opción de zona cercana (más barata) y coordinamos por WhatsApp.</div>' +
+        (motoOn() ? '<div style="font-size:.72rem;opacity:.85;margin-bottom:8px;">¿Sos de ' + escapeHtml(state.settings.envioLocalZonas || state.settings.zonasGratis || "zona cercana") + '? Elegí la opción de zona cercana (más barata) y coordinamos por WhatsApp.</div>' : '') +
         '<select id="cliProv" style="' + inp + '"><option value="ba">Provincia de Buenos Aires</option><option value="caba">Ciudad de Buenos Aires (CABA)</option><option value="otra">Otra provincia</option></select>' +
         '<div id="cliOtra" style="display:none;font-size:.75rem;background:rgba(255,255,255,.1);border-radius:10px;padding:8px 10px;margin-bottom:10px;">Por ahora solo enviamos por Correo dentro de Buenos Aires. Podés elegir retiro o punto de encuentro, o escribinos por WhatsApp.</div>' +
         '<div id="cliDatosEnvio">' +
@@ -3190,6 +3219,8 @@ function pedirDatosCliente(){
     if(g.zona) $("cliZonaMoto").value = g.zona;
     if(g.provincia === "caba" || g.provincia === "ba") $("cliProv").value = g.provincia;
     let entrega = ["casa","punto","moto","correo"].includes(g.entrega) ? g.entrega : "casa";
+    if(["casa","correo","moto"].includes(entregaPref)) entrega = (entregaPref === "casa" && g.entrega === "punto") ? "punto" : entregaPref;
+    if(entrega === "moto" && !motoOn()) entrega = "casa";
     let servicio = g.servicio === "domicilio" ? "domicilio" : "sucursal";
     const pesoTot = pesoCarritoG();
     const costoEnvio = () => envioGratisAplica($("cliCP").value, 0, $("cliProv").value) ? 0 : envioCorreoMonto($("cliProv").value, servicio, pesoTot);
@@ -5010,14 +5041,14 @@ if(window.location.hash === "#admin"){
   document.getElementById("editToggle").classList.add("unlocked");
 }
 
-["setBrand","setHeroTitle","setHeroTag","setWhatsapp","setInstagram","setAlias","setEnvSuc","setEnvDom","setInfoEnvio","setInfoPago","setInfoEntrega","setCorteMoto","setEnvGratis","setEnvGratisProv","setPesoDef","setTablaBA","setTablaCABA","setTablaOtra","setZonas","setDireccion","setCpCercanos","setDescEf","setDescTr","setEnvLocal","setEnvLocalZonas","setCarteles","setCuponCodigo","setCuponPct","setMarkupEf","setMpFee","setCuotasMP","setRoundTo","setPin"].forEach(id => {
+["setBrand","setHeroTitle","setHeroTag","setWhatsapp","setInstagram","setAlias","setEnvSuc","setEnvDom","setInfoEnvio","setInfoPago","setInfoEntrega","setCorteMoto","setMotoActiva","setTextoCarrito","setEnvGratis","setEnvGratisProv","setPesoDef","setTablaBA","setTablaCABA","setTablaOtra","setZonas","setDireccion","setCpCercanos","setDescEf","setDescTr","setEnvLocal","setEnvLocalZonas","setCarteles","setCuponCodigo","setCuponPct","setMarkupEf","setMpFee","setCuotasMP","setRoundTo","setPin"].forEach(id => {
   document.getElementById(id).addEventListener("change", e => {
-    const map = {setBrand:"brand",setHeroTitle:"heroTitle",setHeroTag:"heroTag",setWhatsapp:"whatsapp",setInstagram:"instagram",setAlias:"aliasTransferencia",setEnvSuc:"envioSucursal",setInfoEnvio:"infoEnvio",setInfoPago:"infoPago",setInfoEntrega:"infoEntrega",setCorteMoto:"corteMoto",setEnvDom:"envioDomicilio",setEnvGratis:"envioGratisDesde",setEnvGratisProv:"envioGratisProvDesde",setPesoDef:"pesoDefaultG",setTablaBA:"envioTablaBA",setTablaCABA:"envioTablaCABA",setTablaOtra:"envioTablaOtra",setZonas:"zonasGratis",setDireccion:"direccion",setCpCercanos:"cpCercanos",setDescEf:"descEfPct",setDescTr:"descTrPct",setEnvLocal:"envioLocal",setEnvLocalZonas:"envioLocalZonas",setCarteles:"cartelesInicio",setCuponCodigo:"cuponCodigo",setCuponPct:"cuponPct",setMarkupEf:"markupEfectivo",setMpFee:"mpFee",setCuotasMP:"cuotasSinInteres",setRoundTo:"roundTo",setPin:"pin"};
+    const map = {setBrand:"brand",setHeroTitle:"heroTitle",setHeroTag:"heroTag",setWhatsapp:"whatsapp",setInstagram:"instagram",setAlias:"aliasTransferencia",setEnvSuc:"envioSucursal",setInfoEnvio:"infoEnvio",setInfoPago:"infoPago",setInfoEntrega:"infoEntrega",setCorteMoto:"corteMoto",setMotoActiva:"motoActiva",setTextoCarrito:"textoCarrito",setEnvDom:"envioDomicilio",setEnvGratis:"envioGratisDesde",setEnvGratisProv:"envioGratisProvDesde",setPesoDef:"pesoDefaultG",setTablaBA:"envioTablaBA",setTablaCABA:"envioTablaCABA",setTablaOtra:"envioTablaOtra",setZonas:"zonasGratis",setDireccion:"direccion",setCpCercanos:"cpCercanos",setDescEf:"descEfPct",setDescTr:"descTrPct",setEnvLocal:"envioLocal",setEnvLocalZonas:"envioLocalZonas",setCarteles:"cartelesInicio",setCuponCodigo:"cuponCodigo",setCuponPct:"cuponPct",setMarkupEf:"markupEfectivo",setMpFee:"mpFee",setCuotasMP:"cuotasSinInteres",setRoundTo:"roundTo",setPin:"pin"};
     const key = map[id];
     let val = e.target.value;
     if(key === "cuponPct" || key === "markupEfectivo" || key === "mpFee" || key === "cuotasSinInteres" || key === "roundTo" || key === "envioSucursal" || key === "envioDomicilio" || key === "pesoDefaultG" || key === "envioGratisDesde" || key === "envioGratisProvDesde" || key === "descEfPct" || key === "descTrPct" || key === "envioLocal") val = Number(val)||0;
     state.settings[key] = val;
-    render(); scheduleSave();
+    render(); try{ renderCart(); }catch(_){} scheduleSave();
   });
 });
 
@@ -5335,6 +5366,7 @@ async function loadState(){
     if(state.settings.descEfPct === undefined) state.settings.descEfPct = 10;
     if(state.settings.descTrPct === undefined) state.settings.descTrPct = 5;
     if(state.settings.envioLocal === undefined) state.settings.envioLocal = 3900;
+    if(state.settings.motoActiva === undefined) state.settings.motoActiva = "no";
     if(state.settings.envioLocalZonas === undefined) state.settings.envioLocalZonas = "José C. Paz / Zona Norte";
     if(state.settings.cartelesInicio === undefined) state.settings.cartelesInicio = DEFAULT_CARTELES;
     if(state.settings.accentColor === undefined) state.settings.accentColor = "#ff1493";
